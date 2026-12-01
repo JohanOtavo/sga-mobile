@@ -31,7 +31,10 @@ export default function SignInScreen() {
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.message ?? 'No fue posible iniciar sesión. Verifica tus datos.');
-      router.replace('/accounts');
+      const session = await fetch(`${API_BASE}/sessions/me`, { credentials: 'include' });
+      if (!session.ok) throw new Error('La sesión inició, pero no se pudo identificar el perfil.');
+      const current = await session.json();
+      router.replace(current.role === 'ADMINISTRADOR' ? '/accounts' : current.role === 'DOCENTE' ? '/teacher' : '/student');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo conectar con el servidor.');
     } finally {
