@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 
-const API = Platform.select({ web: '/api/v1/identity', default: `${process.env.EXPO_PUBLIC_API_BASE_URL ?? `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8080/v1/identity`}` })!;
+const API = Platform.select({ web: '/api/v1/identity', default: `${process.env.EXPO_PUBLIC_API_BASE_URL ?? `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8081/v1/identity`}` })!;
 type Role = 'ADMINISTRADOR' | 'DOCENTE' | 'ESTUDIANTE';
 type Account = { accountId: string; personId: string; email: string; role: Role; status: 'ACTIVO' | 'INACTIVO'; mustChangePassword: boolean; lastAccessAt: string | null; createdAt: string };
 const roles: Role[] = ['ADMINISTRADOR', 'DOCENTE', 'ESTUDIANTE'];
 const labels: Record<Role, string> = { ADMINISTRADOR: 'Administrador', DOCENTE: 'Docente', ESTUDIANTE: 'Estudiante' };
+const csrfHeaders = (token: string) => ({ 'X-CSRF-Token': token, ...(Platform.OS === 'web' ? {} : { 'X-SGA-Native-Client': 'true' }) });
 
 export default function AccountsScreen() {
   const router = useRouter();
@@ -75,7 +76,7 @@ export default function AccountsScreen() {
       : { status: account.status === 'ACTIVO' ? 'INACTIVO' : 'ACTIVO' };
     try {
       const response = await fetch(`${API}/accounts/${account.accountId}/${path}`, {
-        method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(body),
+        method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) }, body: JSON.stringify(body),
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.message ?? 'No fue posible guardar el cambio.');
@@ -88,7 +89,7 @@ export default function AccountsScreen() {
     setSaving(true); setMessage('');
     try {
       const response = await fetch(`${API}/accounts`, {
-        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) },
         body: JSON.stringify({ personId, email, role: newRole, temporaryPassword }),
       });
       const payload = await response.json().catch(() => null);
@@ -103,7 +104,7 @@ export default function AccountsScreen() {
   async function saveBranding() {
     setSaving(true); setMessage('');
     try {
-      const response = await fetch(`${API}/branding`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify({ institutionName: brandName, logoUrl: logoUrl || null, primaryColor, accentColor }) });
+      const response = await fetch(`${API}/branding`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) }, body: JSON.stringify({ institutionName: brandName, logoUrl: logoUrl || null, primaryColor, accentColor }) });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.message ?? 'No se pudo guardar la marca institucional.');
       setBrandName(payload.institutionName); setLogoUrl(payload.logoUrl ?? ''); setPrimaryColor(payload.primaryColor); setAccentColor(payload.accentColor);
@@ -114,7 +115,7 @@ export default function AccountsScreen() {
 
   async function changeBootstrapPassword() {
     try {
-      const response = await fetch(`${API}/me/password`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify({ currentPassword, newPassword }) });
+      const response = await fetch(`${API}/me/password`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) }, body: JSON.stringify({ currentPassword, newPassword }) });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.message ?? 'No se pudo cambiar la contraseña.');
       setMessage(''); await load();
@@ -122,7 +123,7 @@ export default function AccountsScreen() {
   }
 
   async function signOut() {
-    try { await fetch(`${API}/sessions/current`, { method: 'DELETE', credentials: 'include', headers: { 'X-CSRF-Token': csrf } }); }
+    try { await fetch(`${API}/sessions/current`, { method: 'DELETE', credentials: 'include', headers: csrfHeaders(csrf) }); }
     finally { router.replace('/'); }
   }
 
@@ -134,7 +135,7 @@ export default function AccountsScreen() {
       </View>
       <View style={[styles.layout, !desktop && styles.layoutMobile]}>
         {desktop && <View style={styles.sidebar}>
-          <SideGroup title="PERSONAS" /><SideLink label="Estudiantes" /><SideLink label="Docentes" /><SideLink label="Cuentas y roles" active />
+          <SideGroup title="PERSONAS" /><SideLink label="Estudiantes" onPress={() => router.push('/people')} /><SideLink label="Docentes" onPress={() => router.push('/people')} /><SideLink label="Cuentas y roles" active />
           <SideGroup title="OFERTA ACADÉMICA" /><SideLink label="Períodos" /><SideLink label="Cursos" />
           <SideGroup title="MATRÍCULA" /><SideLink label="Matricular" /><SideLink label="Listas de clase" />
           <SideGroup title="PANEL" /><SideLink label="Resumen" />
@@ -180,7 +181,7 @@ export default function AccountsScreen() {
 }
 
 function SideGroup({ title }: { title: string }) { return <Text style={styles.sideGroup}>{title}</Text>; }
-function SideLink({ label, active = false }: { label: string; active?: boolean }) { return <View style={[styles.sideLink, active && styles.sideActive]}><View style={[styles.sideDot, active && styles.sideDotActive]} /><Text style={[styles.sideText, active && styles.sideTextActive]}>{label}</Text></View>; }
+function SideLink({ label, active = false, onPress }: { label: string; active?: boolean; onPress?: () => void }) { return <Pressable onPress={onPress} style={[styles.sideLink, active && styles.sideActive]}><View style={[styles.sideDot, active && styles.sideDotActive]} /><Text style={[styles.sideText, active && styles.sideTextActive]}>{label}</Text></Pressable>; }
 function FilterChip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) { return <Pressable onPress={onPress} style={[styles.chip, active && styles.chipActive]}><Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text></Pressable>; }
 function InfoBox({ title, text }: { title: string; text: string }) { return <View style={styles.infoBox}><Text style={styles.infoMark}>i</Text><View><Text style={styles.infoTitle}>{title}</Text><Text style={styles.infoText}>{text}</Text></View></View>; }
 
