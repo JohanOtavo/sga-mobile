@@ -136,8 +136,8 @@ export default function AccountsScreen() {
       <View style={[styles.layout, !desktop && styles.layoutMobile]}>
         {desktop && <View style={styles.sidebar}>
           <SideGroup title="PERSONAS" /><SideLink label="Estudiantes" onPress={() => router.push('/people')} /><SideLink label="Docentes" onPress={() => router.push('/people')} /><SideLink label="Cuentas y roles" active />
-          <SideGroup title="OFERTA ACADÉMICA" /><SideLink label="Períodos" /><SideLink label="Cursos" />
-          <SideGroup title="MATRÍCULA" /><SideLink label="Matricular" /><SideLink label="Listas de clase" />
+          <SideGroup title="OFERTA ACADÉMICA" /><SideLink label="Períodos" onPress={() => router.push('/academic?section=periods')} /><SideLink label="Cursos" onPress={() => router.push('/academic?section=courses')} />
+          <SideGroup title="MATRÍCULA" /><SideLink label="Matricular" onPress={() => router.push('/academic?section=enrollments')} /><SideLink label="Listas de clase" onPress={() => router.push('/academic?section=enrollments')} />
           <SideGroup title="PANEL" /><SideLink label="Resumen" />
         </View>}
         <ScrollView style={styles.content} contentContainerStyle={styles.contentInner} keyboardShouldPersistTaps="handled">
