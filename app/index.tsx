@@ -1,16 +1,23 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { useRouter } from 'expo-router';
 
 const API_BASE = Platform.select({ web: '/api/v1/identity', default: process.env.EXPO_PUBLIC_API_BASE_URL ?? `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8080/v1/identity` });
 
 export default function SignInScreen() {
+  const router = useRouter();
+  const [branding, setBranding] = useState({ institutionName: 'SGA', logoUrl: null as string | null, primaryColor: '#183153', accentColor: '#25B8B0' });
   const { width } = useWindowDimensions();
   const desktop = width >= 960;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    fetch(`${API_BASE}/branding`).then(response => response.ok ? response.json() : null).then(value => { if (value) setBranding(value); }).catch(() => undefined);
+  }, []);
 
   async function signIn() {
     setBusy(true);
@@ -24,7 +31,7 @@ export default function SignInScreen() {
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.message ?? 'No fue posible iniciar sesión. Verifica tus datos.');
-      setError('Sesión iniciada. El panel académico estará disponible al completar la migración de servicios.');
+      router.replace('/accounts');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo conectar con el servidor.');
     } finally {
@@ -37,8 +44,8 @@ export default function SignInScreen() {
       <View style={[styles.page, desktop ? styles.pageDesktop : styles.pageMobile]}>
         <View style={styles.topbar}>
           <View style={styles.brand}>
-            <LinearGradient colors={['#31c9ca', '#2376d5', '#173b72']} style={styles.brandMark}><Text style={styles.brandLetter}>S</Text></LinearGradient>
-            <Text style={styles.brandName}>SGA <Text style={styles.brandCaption}>Gestión académica</Text></Text>
+            {branding.logoUrl ? <Image source={{ uri: branding.logoUrl }} style={styles.brandMark} resizeMode="contain" /> : <LinearGradient colors={[branding.accentColor, '#2376d5', branding.primaryColor]} style={styles.brandMark}><Text style={styles.brandLetter}>S</Text></LinearGradient>}
+            <Text style={styles.brandName}>{branding.institutionName} <Text style={styles.brandCaption}>Gestión académica</Text></Text>
           </View>
           <View style={styles.secure}><View style={styles.secureDot} /><Text style={styles.secureText}>ACCESO INSTITUCIONAL</Text></View>
         </View>
@@ -46,7 +53,7 @@ export default function SignInScreen() {
         <View style={[styles.content, desktop ? styles.contentDesktop : styles.contentMobile]}>
           <View style={[styles.intro, !desktop && styles.introMobile]}>
             <Text style={styles.eyebrow}>PLATAFORMA ACADÉMICA</Text>
-            <Text style={[styles.title, !desktop && styles.titleMobile]}>Todo tu mundo académico, <Text style={styles.titleAccent}>en un solo lugar.</Text></Text>
+            <Text style={[styles.title, !desktop && styles.titleMobile]}>Todo tu mundo académico, <Text style={[styles.titleAccent, { color: branding.accentColor }]}>en un solo lugar.</Text></Text>
             <Text style={styles.description}>Una experiencia clara para acompañar cada etapa del aprendizaje, desde la matrícula hasta los resultados.</Text>
             <View style={styles.featureList}>
               <Feature number="01" title="Información conectada" detail="Personas, cursos y períodos en contexto." />
