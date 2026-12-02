@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { EntranceView } from '../components/EntranceView';
 
 const API = Platform.select({ web: '/api/v1', default: process.env.EXPO_PUBLIC_API_BASE_URL?.replace('/identity', '') ?? `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8081/v1` })!;
 const IDENTITY = `${API}/identity`;
 type Person = { personId: string; documentType: string; documentNumber: string; firstNames: string; lastNames: string; displayName: string; email: string; phone: string | null; category: 'ESTUDIANTE' | 'DOCENTE'; status: 'ACTIVO' | 'INACTIVO'; createdAt: string };
+type Confirmation = { title: string; message: string; confirmLabel: string; destructive?: boolean; onConfirm: () => void };
 const categories = ['ESTUDIANTE', 'DOCENTE'] as const;
 const documentTypes = ['CC', 'TI', 'CE', 'PA'] as const;
 const csrfHeaders = (token: string) => ({ 'X-CSRF-Token': token, ...(Platform.OS === 'web' ? {} : { 'X-SGA-Native-Client': 'true' }) });
@@ -29,6 +32,7 @@ export default function PeopleScreen() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [personCategory, setPersonCategory] = useState<Person['category']>('ESTUDIANTE');
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const query = useMemo(() => {
     const params = new URLSearchParams({ page: '0', pageSize: '100' });
     if (search.trim()) params.set('search', search.trim());
@@ -86,7 +90,7 @@ export default function PeopleScreen() {
   }
   async function signOut() { try { const session = await fetch(`${IDENTITY}/sessions/me`, { credentials: 'include' }); const current = await session.json(); await fetch(`${IDENTITY}/sessions/current`, { method: 'DELETE', credentials: 'include', headers: csrfHeaders(current.csrfToken) }); } finally { router.replace('/'); } }
 
-  return <View style={styles.root}>
+  return <EntranceView style={styles.root}>
     <View style={styles.topbar}><View style={styles.brand}><View style={styles.mark}><Text style={styles.markText}>S</Text></View><Text style={styles.brandTitle}>SGA</Text><Text style={styles.brandSub}>Administración</Text></View><View style={styles.topActions}><Text style={styles.adminPill}>ADMINISTRADORA</Text>{desktop && <Text style={styles.userName}>Laura Restrepo</Text>}<Pressable accessibilityRole="button" accessibilityLabel="Cerrar sesión" onPress={() => void signOut()}><Text style={styles.signOut}>Cerrar sesión</Text></Pressable></View></View>
     <View style={[styles.layout, !desktop && styles.layoutMobile]}>
       {desktop && <View style={styles.sidebar}><SideGroup title="PERSONAS"/><SideLink label="Estudiantes" onPress={() => { setCategory('ESTUDIANTE'); router.replace('/people'); }}/><SideLink label="Docentes" onPress={() => { setCategory('DOCENTE'); router.replace('/people'); }}/><SideLink label="Cuentas y roles" onPress={() => router.push('/accounts')}/><SideGroup title="OFERTA ACADÉMICA"/><SideLink label="Períodos" onPress={() => router.push('/academic?section=periods')}/><SideLink label="Cursos" onPress={() => router.push('/academic?section=courses')}/><SideGroup title="MATRÍCULA"/><SideLink label="Matricular" onPress={() => router.push('/academic?section=enrollments')}/><SideLink label="Listas de clase" onPress={() => router.push('/academic?section=enrollments')}/><SideGroup title="PANEL"/><SideLink label="Resumen"/></View>}
@@ -106,12 +110,13 @@ export default function PeopleScreen() {
         <View style={styles.filtersBottom}><Text style={styles.count}>{loading ? 'Cargando…' : `${people.length} personas`}</Text><View style={styles.chips}>{(['TODOS','ACTIVO','INACTIVO'] as const).map(item => <Chip key={item} label={item === 'TODOS' ? 'Todos los estados' : item === 'ACTIVO' ? 'Activos' : 'Inactivos'} active={status === item} onPress={() => setStatus(item)}/>)}</View></View>
         {message ? <Text accessibilityRole="alert" style={styles.notice}>{message}</Text> : null}
         {loading ? <ActivityIndicator accessibilityLabel="Cargando información" color="#286fc0" style={{margin:28}}/> : <View style={styles.table}><View style={styles.tableIntro}><Text style={styles.tableIntroText}>Registro institucional de personas</Text></View>{desktop && <View style={styles.header}><Text style={[styles.th,styles.colName]}>PERSONA</Text><Text style={[styles.th,styles.colDoc]}>DOCUMENTO</Text><Text style={[styles.th,styles.colCategory]}>CATEGORÍA</Text><Text style={[styles.th,styles.colStatus]}>ESTADO</Text><Text style={[styles.th,styles.colAction]}>ACCIONES</Text></View>}
-          {people.map(person => <View key={person.personId} style={[styles.row,!desktop&&styles.rowMobile]}><View style={styles.colName}><Text style={styles.personName}>{person.displayName}</Text><Text style={styles.meta}>{person.email} · ID {person.personId}</Text></View>{desktop&&<Text style={[styles.colDoc,styles.cell]}>{person.documentType} {person.documentNumber}</Text>}<View style={styles.colCategory}><Text style={styles.category}>{person.category==='ESTUDIANTE'?'Estudiante':'Docente'}</Text>{!desktop&&<Text style={styles.meta}>{person.documentType} {person.documentNumber}</Text>}</View><View style={styles.colStatus}><Text accessibilityLabel={`Estado de ${person.displayName}: ${person.status==='ACTIVO'?'activa':'inactiva'}`} style={[styles.status,person.status==='ACTIVO'?styles.active:styles.inactive]}>{person.status==='ACTIVO'?'Activa':'Inactiva'}</Text></View><View style={[styles.colAction,!desktop&&styles.actionsMobile]}><Pressable accessibilityRole="button" accessibilityLabel={`Editar ${person.displayName}`} onPress={()=>openEdit(person)}><Text style={styles.actionLink}>Editar</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`${person.status==='ACTIVO'?'Desactivar':'Reactivar'} a ${person.displayName}`} onPress={()=>void toggleStatus(person)}><Text style={[styles.actionLink,person.status==='ACTIVO'&&styles.danger]}>{person.status==='ACTIVO'?'Desactivar':'Reactivar'}</Text></Pressable></View></View>)}
+          {people.map(person => <View key={person.personId} style={[styles.row,!desktop&&styles.rowMobile]}><View style={styles.colName}><Text style={styles.personName}>{person.displayName}</Text><Text style={styles.meta}>{person.email} · ID {person.personId}</Text></View>{desktop&&<Text style={[styles.colDoc,styles.cell]}>{person.documentType} {person.documentNumber}</Text>}<View style={styles.colCategory}><Text style={styles.category}>{person.category==='ESTUDIANTE'?'Estudiante':'Docente'}</Text>{!desktop&&<Text style={styles.meta}>{person.documentType} {person.documentNumber}</Text>}</View><View style={styles.colStatus}><Text accessibilityLabel={`Estado de ${person.displayName}: ${person.status==='ACTIVO'?'activa':'inactiva'}`} style={[styles.status,person.status==='ACTIVO'?styles.active:styles.inactive]}>{person.status==='ACTIVO'?'Activa':'Inactiva'}</Text></View><View style={[styles.colAction,!desktop&&styles.actionsMobile]}><Pressable accessibilityRole="button" accessibilityLabel={`Editar ${person.displayName}`} onPress={()=>openEdit(person)}><Text style={styles.actionLink}>Editar</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`${person.status==='ACTIVO'?'Desactivar':'Reactivar'} a ${person.displayName}`} onPress={()=>setConfirmation({ title: person.status === 'ACTIVO' ? 'Desactivar persona' : 'Reactivar persona', message: person.status === 'ACTIVO' ? `Se inactivará a ${person.displayName} y se revocarán sus sesiones de acceso.` : `Se habilitará nuevamente el acceso de ${person.displayName}.`, confirmLabel: person.status === 'ACTIVO' ? 'Desactivar' : 'Reactivar', destructive: person.status === 'ACTIVO', onConfirm: () => { setConfirmation(null); void toggleStatus(person); } })}><Text style={[styles.actionLink,person.status==='ACTIVO'&&styles.danger]}>{person.status==='ACTIVO'?'Desactivar':'Reactivar'}</Text></Pressable></View></View>)}
           {!people.length&&<Text style={styles.empty}>No hay personas para mostrar con estos filtros.</Text>}</View>}
         <Text style={styles.footer}>Al inactivar una persona, sus cuentas asociadas y sesiones también se inactivan.</Text>
       </ScrollView>
     </View>
-  </View>;
+    <ConfirmDialog visible={confirmation !== null} title={confirmation?.title ?? ''} message={confirmation?.message ?? ''} confirmLabel={confirmation?.confirmLabel} destructive={confirmation?.destructive} onCancel={() => setConfirmation(null)} onConfirm={() => confirmation?.onConfirm()} />
+  </EntranceView>;
 }
 
 function SideGroup({title}:{title:string}){return <Text style={styles.sideGroup}>{title}</Text>}
