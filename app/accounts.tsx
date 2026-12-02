@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { EntranceView } from '../components/EntranceView';
 
 const API = Platform.select({ web: '/api/v1/identity', default: `${process.env.EXPO_PUBLIC_API_BASE_URL ?? `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8081/v1/identity`}` })!;
 type Role = 'ADMINISTRADOR' | 'DOCENTE' | 'ESTUDIANTE';
 type Account = { accountId: string; personId: string; email: string; role: Role; status: 'ACTIVO' | 'INACTIVO'; mustChangePassword: boolean; lastAccessAt: string | null; createdAt: string };
+type Confirmation = { title: string; message: string; confirmLabel: string; destructive?: boolean; onConfirm: () => void };
 const roles: Role[] = ['ADMINISTRADOR', 'DOCENTE', 'ESTUDIANTE'];
 const labels: Record<Role, string> = { ADMINISTRADOR: 'Administrador', DOCENTE: 'Docente', ESTUDIANTE: 'Estudiante' };
 const csrfHeaders = (token: string) => ({ 'X-CSRF-Token': token, ...(Platform.OS === 'web' ? {} : { 'X-SGA-Native-Client': 'true' }) });
@@ -33,6 +36,7 @@ export default function AccountsScreen() {
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<Role>('ESTUDIANTE');
   const [saving, setSaving] = useState(false);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
 
   const query = useMemo(() => {
     const params = new URLSearchParams({ page: '0', pageSize: '100' });
@@ -87,6 +91,16 @@ export default function AccountsScreen() {
     } catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo actualizar la cuenta.'); }
   }
 
+  function confirmRoleChange(account: Account) {
+    const nextRole = roles[(roles.indexOf(account.role) + 1) % roles.length];
+    setConfirmation({
+      title: 'Cambiar rol de la cuenta',
+      message: `El rol de ${account.email} cambiará de ${labels[account.role]} a ${labels[nextRole]}.`,
+      confirmLabel: 'Cambiar rol',
+      onConfirm: () => { setConfirmation(null); void patchAccount(account, 'role'); },
+    });
+  }
+
   async function createAccount() {
     setSaving(true); setMessage('');
     try {
@@ -130,9 +144,9 @@ export default function AccountsScreen() {
   }
 
   return (
-    <View style={styles.root}>
+      <EntranceView style={styles.root}>
       <View style={styles.topbar}>
-        <View style={styles.brand}><View style={styles.mark}><Text style={styles.markText}>S</Text></View><Text style={styles.brandTitle}>SGA</Text><Text style={styles.brandSub}>Administración</Text></View>
+        <View style={styles.brand}><View style={[styles.mark, { backgroundColor: primaryColor }]}><Text style={styles.markText}>{brandName.trim().charAt(0).toUpperCase() || 'S'}</Text></View><Text style={styles.brandTitle}>{brandName || 'SGA'}</Text><Text style={styles.brandSub}>Administración</Text></View>
         <View style={styles.topActions}><Text style={styles.adminPill}>ADMINISTRADORA</Text>{desktop && <Text style={styles.userName}>Laura Restrepo</Text>}<Pressable accessibilityRole="button" accessibilityLabel="Cerrar sesión" onPress={() => void signOut()}><Text style={styles.signOut}>Cerrar sesión</Text></Pressable></View>
       </View>
       <View style={[styles.layout, !desktop && styles.layoutMobile]}>
@@ -166,7 +180,7 @@ export default function AccountsScreen() {
               <View style={styles.colRole}><View style={styles.rolePill}><Text style={styles.roleText}>{labels[account.role]}</Text></View>{!desktop && <Text style={styles.mobileMeta}>{account.lastAccessAt ? new Date(account.lastAccessAt).toLocaleString() : 'Nunca ingresó'}</Text>}</View>
               {desktop && <Text style={styles.colAccess}>{account.lastAccessAt ? new Date(account.lastAccessAt).toLocaleString() : 'Nunca'}</Text>}
               <View style={styles.colState}><View style={[styles.statePill, account.status === 'ACTIVO' ? styles.stateActive : styles.stateInactive]}><Text style={[styles.stateText, account.status === 'ACTIVO' ? styles.stateActiveText : styles.stateInactiveText]}>{account.status === 'ACTIVO' ? 'Activa' : 'Inactiva'}</Text></View>{account.mustChangePassword && <Text style={styles.tempText}>Cambio pendiente</Text>}</View>
-              <View style={[styles.colActions, !desktop && styles.actionsMobile]}><Pressable accessibilityRole="button" accessibilityLabel={`Cambiar el rol de ${account.email}`} onPress={() => void patchAccount(account, 'role')}><Text style={styles.actionLink}>Cambiar rol</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`${account.status === 'ACTIVO' ? 'Desactivar' : 'Activar'} la cuenta de ${account.email}`} onPress={() => void patchAccount(account, 'status')}><Text style={[styles.actionLink, account.status === 'ACTIVO' && styles.dangerLink]}>{account.status === 'ACTIVO' ? 'Desactivar' : 'Activar'}</Text></Pressable></View>
+              <View style={[styles.colActions, !desktop && styles.actionsMobile]}><Pressable accessibilityRole="button" accessibilityLabel={`Cambiar el rol de ${account.email}`} onPress={() => confirmRoleChange(account)}><Text style={styles.actionLink}>Cambiar rol</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`${account.status === 'ACTIVO' ? 'Desactivar' : 'Activar'} la cuenta de ${account.email}`} onPress={() => setConfirmation({ title: account.status === 'ACTIVO' ? 'Desactivar cuenta' : 'Activar cuenta', message: account.status === 'ACTIVO' ? `Se revocará el acceso de ${account.email}. Puedes reactivarla después.` : `Se habilitará nuevamente el acceso de ${account.email}.`, confirmLabel: account.status === 'ACTIVO' ? 'Desactivar' : 'Activar', destructive: account.status === 'ACTIVO', onConfirm: () => { setConfirmation(null); void patchAccount(account, 'status'); } })}><Text style={[styles.actionLink, account.status === 'ACTIVO' && styles.dangerLink]}>{account.status === 'ACTIVO' ? 'Desactivar' : 'Activar'}</Text></Pressable></View>
             </View>)}
             {!accounts.length && !loading && <Text style={styles.empty}>No hay cuentas para los filtros seleccionados.</Text>}
           </View>}
@@ -177,8 +191,9 @@ export default function AccountsScreen() {
           </View>
           <Text style={styles.footerNote}>Las cuentas se desactivan para conservar el historial asociado.</Text>
         </ScrollView>
-      </View>
-    </View>
+        </View>
+        <ConfirmDialog visible={confirmation !== null} title={confirmation?.title ?? ''} message={confirmation?.message ?? ''} confirmLabel={confirmation?.confirmLabel} destructive={confirmation?.destructive} onCancel={() => setConfirmation(null)} onConfirm={() => confirmation?.onConfirm()} />
+      </EntranceView>
   );
 }
 
