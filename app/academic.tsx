@@ -1,10 +1,13 @@
 /* eslint-disable react-hooks/set-state-in-effect -- Screen data fetching intentionally initializes view state from effects. */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 const API = Platform.select({ web: '/api/v1', default: process.env.EXPO_PUBLIC_API_BASE_URL?.replace('/identity', '') ?? `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8081/v1` })!;
 const IDENTITY = `${API}/identity`;
+function newIdempotencyKey() {
+  return `sga-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
 type Period = { periodId: string; code: string; name: string; startDate: string; endDate: string; status: 'PLANEADO' | 'ACTIVO' | 'CERRADO' };
 type Course = { courseId: string; periodId: string; periodCode: string; periodName: string; periodStatus: Period['status']; teacherPersonId: string | null; code: string; name: string; credits: number; capacity: number; enrolled: number; status: 'CREADO' | 'DISPONIBLE' | 'INACTIVO' };
 type Enrollment = { enrollmentId: string; courseId: string; studentPersonId: string; status: 'ACTIVA' | 'CANCELADA'; enrolledAt: string; cancelledAt: string | null };
@@ -39,6 +42,8 @@ export default function AcademicScreen() {
   const [credits, setCredits] = useState('3');
   const [capacity, setCapacity] = useState('30');
   const [studentPersonId, setStudentPersonId] = useState('');
+  const enrollmentKeys = useRef<Record<string, string>>({});
+  const cancellationKeys = useRef<Record<string, string>>({});
 
   async function request(path: string, init?: RequestInit) {
     const response = await fetch(`${API}${path}`, { credentials: 'include', ...init });
@@ -114,15 +119,19 @@ export default function AcademicScreen() {
 
   async function addEnrollment() {
     setSaving(true); setMessage('');
+    const requestId = `${selectedCourse}:${studentPersonId.trim()}`;
+    const idempotencyKey = enrollmentKeys.current[requestId] ?? (enrollmentKeys.current[requestId] = newIdempotencyKey());
     try {
-      const result = await request(`/academic/courses/${selectedCourse}/enrollments`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) }, body: JSON.stringify({ studentPersonId }) });
+      const result = await request(`/academic/courses/${selectedCourse}/enrollments`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey, ...csrfHeaders(csrf) }, body: JSON.stringify({ studentPersonId }) });
+      delete enrollmentKeys.current[requestId];
       setStudentPersonId(''); setMessage(`Matrícula ${result.enrollmentId} confirmada. El cupo se reservó correctamente.`); await load();
     } catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo matricular al estudiante.'); }
     finally { setSaving(false); }
   }
 
   async function cancelEnrollment(item: Enrollment) {
-    try { await request(`/academic/enrollments/${item.enrollmentId}/cancel`, { method: 'PATCH', headers: csrfHeaders(csrf) }); setMessage('Matrícula cancelada y cupo liberado.'); await load(); }
+    const idempotencyKey = cancellationKeys.current[item.enrollmentId] ?? (cancellationKeys.current[item.enrollmentId] = newIdempotencyKey());
+    try { await request(`/academic/enrollments/${item.enrollmentId}/cancel`, { method: 'PATCH', headers: { 'Idempotency-Key': idempotencyKey, ...csrfHeaders(csrf) } }); delete cancellationKeys.current[item.enrollmentId]; setMessage('Matrícula cancelada y cupo liberado.'); await load(); }
     catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo cancelar la matrícula.'); }
   }
 

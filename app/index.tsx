@@ -48,7 +48,7 @@ export default function SignInScreen() {
         <View style={styles.topbar}>
           <View style={styles.brand}>
             {branding.logoUrl ? <Image source={{ uri: branding.logoUrl }} style={styles.brandMark} resizeMode="contain" /> : <LinearGradient colors={[branding.accentColor, '#2376d5', branding.primaryColor]} style={styles.brandMark}><Text style={styles.brandLetter}>S</Text></LinearGradient>}
-            <Text style={styles.brandName}>{branding.institutionName} <Text style={styles.brandCaption}>Gestión académica</Text></Text>
+            <Text style={styles.brandName}>{branding.institutionName}{desktop ? <Text style={styles.brandCaption}> Gestión académica</Text> : null}</Text>
           </View>
           <View style={styles.secure}><View style={styles.secureDot} /><Text style={styles.secureText}>ACCESO INSTITUCIONAL</Text></View>
         </View>
@@ -79,14 +79,14 @@ export default function SignInScreen() {
             <View style={styles.loginCard}>
               <View style={styles.cardIcon}><Text style={styles.cardIconText}>↗</Text></View>
               <Text style={styles.formEyebrow}>BIENVENIDO DE NUEVO</Text>
-              <Text style={styles.formTitle}>Inicia sesión</Text>
+              <Text accessibilityRole="header" style={styles.formTitle}>Inicia sesión</Text>
               <Text style={styles.formDescription}>Ingresa con tu correo institucional para continuar.</Text>
 
               <Text style={styles.label}>Correo institucional</Text>
-              <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="nombre@institucion.edu.co" placeholderTextColor="#91a0b4" autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" />
+              <TextInput accessibilityLabel="Correo institucional" accessibilityHint="Escribe el correo registrado en tu institución." style={styles.input} value={email} onChangeText={setEmail} placeholder="nombre@institucion.edu.co" placeholderTextColor="#91a0b4" autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" />
 
-              <View style={styles.passwordLabel}><Text style={styles.label}>Contraseña</Text><Pressable accessibilityRole="button" onPress={() => setError('Solicita el restablecimiento de contraseña desde la API institucional.')}><Text style={styles.forgot}>¿La olvidaste?</Text></Pressable></View>
-              <TextInput style={styles.input} value={password} onChangeText={setPassword} placeholder="Ingresa tu contraseña" placeholderTextColor="#91a0b4" secureTextEntry autoCapitalize="none" textContentType="password" onSubmitEditing={() => void signIn()} />
+              <View style={styles.passwordLabel}><Text style={styles.label}>Contraseña</Text><Text style={styles.forgot}>¿La olvidaste? Contacta a soporte.</Text></View>
+              <TextInput accessibilityLabel="Contraseña" accessibilityHint="Escribe tu contraseña institucional." style={styles.input} value={password} onChangeText={setPassword} placeholder="Ingresa tu contraseña" placeholderTextColor="#91a0b4" secureTextEntry autoCapitalize="none" textContentType="password" onSubmitEditing={() => void signIn()} />
 
               {error ? <Text accessibilityRole="alert" style={styles.message}>{error}</Text> : null}
               <Pressable accessibilityRole="button" onPress={() => void signIn()} disabled={busy || !email || !password} style={({ pressed }) => [styles.submit, pressed && styles.submitPressed, (busy || !email || !password) && styles.submitDisabled]}>
@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
   secureText: { color: '#7b8ba2', fontSize: 10, letterSpacing: 1.05, fontWeight: '700' },
   content: { flex: 1, alignItems: 'center' },
   contentDesktop: { flexDirection: 'row', justifyContent: 'space-between', gap: 64, paddingVertical: 62 },
-  contentMobile: { flexDirection: 'column', gap: 32, paddingVertical: 42 },
+  contentMobile: { flexDirection: 'column-reverse', gap: 28, paddingVertical: 24 },
   intro: { flex: 1, maxWidth: 650, justifyContent: 'center', paddingBottom: 16 },
   introMobile: { alignSelf: 'stretch', paddingBottom: 0 },
   eyebrow: { marginBottom: 17, color: '#487ab7', fontSize: 10, letterSpacing: 2, fontWeight: '800' },
