@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/exhaustive-deps -- Screen data fetching intentionally initializes view state from effects. */
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';

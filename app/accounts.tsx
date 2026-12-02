@@ -67,6 +67,8 @@ export default function AccountsScreen() {
     } finally { setLoading(false); }
   }
 
+  // Refresh account results when the search filters change.
+  // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [query]);
 
   async function patchAccount(account: Account, path: 'role' | 'status') {

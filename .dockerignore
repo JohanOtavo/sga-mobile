@@ -1,0 +1,10 @@
+.git
+.expo
+node_modules
+dist
+dist-academic
+web-build
+coverage
+*.tsbuildinfo
+.env
+.env.*

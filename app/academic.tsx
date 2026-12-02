@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/set-state-in-effect -- Screen data fetching intentionally initializes view state from effects. */
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -67,7 +68,11 @@ export default function AcademicScreen() {
     finally { setLoading(false); }
   }
 
+  // Load the view once on entry; load() updates state after its network requests.
+  // Boot load runs once when the academic workspace opens.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, []);
+  // Sync URL navigation with the selected academic section.
   useEffect(() => { if (sections.some(item => item.id === params.section)) setSection(params.section as Section); }, [params.section]);
   useEffect(() => { void fetch(`${IDENTITY}/branding`).then(response => response.ok ? response.json() : null).then(value => { if (value?.institutionName) setBrand(value); }).catch(() => {}); }, []);
   useEffect(() => {

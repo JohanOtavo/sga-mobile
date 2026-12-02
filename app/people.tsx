@@ -52,6 +52,8 @@ export default function PeopleScreen() {
     } catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo conectar con el servicio.'); }
     finally { setLoading(false); }
   }
+  // Refresh people results when the search filters change.
+  // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [query]);
 
   function openCreate() {
