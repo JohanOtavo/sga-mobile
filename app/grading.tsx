@@ -145,7 +145,7 @@ export default function GradingScreen() {
                 <Text accessibilityLabel={`Total ${weightTotal} por ciento`} style={[styles.totalValue, totalValid ? styles.totalValid : styles.totalInvalid]}>{weightTotal.toFixed(2)}%</Text>
               </View>
               <View style={[styles.actions, !desktop && styles.actionsMobile]}>
-                <Pressable accessibilityRole="button" disabled={!canEdit || cuts.length >= 10} onPress={addCut} style={[styles.secondaryButton, (!canEdit || cuts.length >= 10) && styles.disabled]}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Añadir corte de evaluación" disabled={!canEdit || cuts.length >= 10} onPress={addCut} style={[styles.secondaryButton, (!canEdit || cuts.length >= 10) && styles.disabled]}>
                   <Text style={styles.secondaryText}>+ Añadir corte</Text>
                 </Pressable>
                 <Pressable accessibilityRole="button" accessibilityLabel="Guardar ponderaciones" disabled={!canEdit || saving || !selected || !totalValid} onPress={() => void save()} style={[styles.primaryButton, (!canEdit || saving || !selected || !totalValid) && styles.disabled]}>

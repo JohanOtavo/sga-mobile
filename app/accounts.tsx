@@ -133,7 +133,7 @@ export default function AccountsScreen() {
     <View style={styles.root}>
       <View style={styles.topbar}>
         <View style={styles.brand}><View style={styles.mark}><Text style={styles.markText}>S</Text></View><Text style={styles.brandTitle}>SGA</Text><Text style={styles.brandSub}>Administración</Text></View>
-        <View style={styles.topActions}><Text style={styles.adminPill}>ADMINISTRADORA</Text>{desktop && <Text style={styles.userName}>Laura Restrepo</Text>}<Pressable accessibilityRole="button" onPress={() => void signOut()}><Text style={styles.signOut}>Cerrar sesión</Text></Pressable></View>
+        <View style={styles.topActions}><Text style={styles.adminPill}>ADMINISTRADORA</Text>{desktop && <Text style={styles.userName}>Laura Restrepo</Text>}<Pressable accessibilityRole="button" accessibilityLabel="Cerrar sesión" onPress={() => void signOut()}><Text style={styles.signOut}>Cerrar sesión</Text></Pressable></View>
       </View>
       <View style={[styles.layout, !desktop && styles.layoutMobile]}>
         {desktop && <View style={styles.sidebar}>

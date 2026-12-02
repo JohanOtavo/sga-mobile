@@ -89,7 +89,7 @@ export default function SignInScreen() {
               <TextInput accessibilityLabel="Contraseña" accessibilityHint="Escribe tu contraseña institucional." style={styles.input} value={password} onChangeText={setPassword} placeholder="Ingresa tu contraseña" placeholderTextColor="#91a0b4" secureTextEntry autoCapitalize="none" textContentType="password" onSubmitEditing={() => void signIn()} />
 
               {error ? <Text accessibilityRole="alert" style={styles.message}>{error}</Text> : null}
-              <Pressable accessibilityRole="button" onPress={() => void signIn()} disabled={busy || !email || !password} style={({ pressed }) => [styles.submit, pressed && styles.submitPressed, (busy || !email || !password) && styles.submitDisabled]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={busy ? 'Validando acceso' : 'Ingresar al sistema'} onPress={() => void signIn()} disabled={busy || !email || !password} style={({ pressed }) => [styles.submit, pressed && styles.submitPressed, (busy || !email || !password) && styles.submitDisabled]}>
                 <Text style={styles.submitText}>{busy ? 'Validando acceso…' : 'Ingresar al sistema'}</Text><Text style={styles.submitArrow}>→</Text>
               </Pressable>
               <View style={styles.cardFoot}><Text style={styles.cardFootText}>¿Necesitas ayuda?</Text><Text style={styles.supportLink}> Contacta a soporte institucional</Text></View>
