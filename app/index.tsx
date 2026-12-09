@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
   formTitle: { color: '#1c304e', fontSize: 29, fontWeight: '900', letterSpacing: -.8 },
   formDescription: { marginTop: 7, marginBottom: 27, color: '#8592a5', fontSize: 12, lineHeight: 19 },
   label: { color: '#374b68', fontSize: 11, fontWeight: '700' },
-  input: { height: 47, marginTop: 8, marginBottom: 20, paddingHorizontal: 13, borderWidth: 1, borderColor: '#dfe6f0', borderRadius: 9, backgroundColor: '#fbfcfe', color: '#263c5a', fontSize: 12, outlineStyle: 'none' } as never,
+  input: { height: 47, marginTop: 8, marginBottom: 20, paddingHorizontal: 13, borderWidth: 1, borderColor: '#dfe6f0', borderRadius: 9, backgroundColor: '#fbfcfe', color: '#263c5a', fontSize: 12, outlineOffset: 2 } as never,
   passwordLabel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   forgot: { color: '#3479c8', fontSize: 10, fontWeight: '700' },
   message: { marginTop: -7, marginBottom: 12, color: '#7a5961', fontSize: 11, lineHeight: 17 },
