@@ -1,12 +1,13 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
 const API_BASE = Platform.select({ web: '/api/v1/identity', default: process.env.EXPO_PUBLIC_API_BASE_URL ?? `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8080/v1/identity` });
 
 export default function SignInScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ reset?: string }>();
   const [branding, setBranding] = useState({ institutionName: 'SGA', logoUrl: null as string | null, primaryColor: '#183153', accentColor: '#25B8B0' });
   const { width } = useWindowDimensions();
   const desktop = width >= 960;
@@ -14,6 +15,12 @@ export default function SignInScreen() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  // El correo de restablecimiento apunta a la raiz con ?reset=TOKEN (ADR-012).
+  useEffect(() => {
+    const token = typeof params.reset === 'string' ? params.reset : '';
+    if (token) router.replace(`/nueva-contrasena?token=${encodeURIComponent(token)}`);
+  }, [params.reset, router]);
 
   useEffect(() => {
     fetch(`${API_BASE}/branding`).then(response => response.ok ? response.json() : null).then(value => { if (value) setBranding(value); }).catch(() => undefined);
@@ -85,7 +92,7 @@ export default function SignInScreen() {
               <Text style={styles.label}>Correo institucional</Text>
               <TextInput accessibilityLabel="Correo institucional" accessibilityHint="Escribe el correo registrado en tu institución." style={styles.input} value={email} onChangeText={setEmail} placeholder="nombre@institucion.edu.co" placeholderTextColor="#91a0b4" autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" />
 
-              <View style={styles.passwordLabel}><Text style={styles.label}>Contraseña</Text><Text style={styles.forgot}>¿La olvidaste? Contacta a soporte.</Text></View>
+              <View style={styles.passwordLabel}><Text style={styles.label}>Contraseña</Text><Pressable accessibilityRole="link" accessibilityLabel="Restablecer la contraseña" onPress={() => router.push('/recuperar')}><Text style={styles.forgot}>¿La olvidaste?</Text></Pressable></View>
               <TextInput accessibilityLabel="Contraseña" accessibilityHint="Escribe tu contraseña institucional." style={styles.input} value={password} onChangeText={setPassword} placeholder="Ingresa tu contraseña" placeholderTextColor="#91a0b4" secureTextEntry autoCapitalize="none" textContentType="password" onSubmitEditing={() => void signIn()} />
 
               {error ? <Text accessibilityRole="alert" style={styles.message}>{error}</Text> : null}
