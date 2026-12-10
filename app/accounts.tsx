@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AdminMobileNav } from '../components/AdminMobileNav';
 import { EntranceView } from '../components/EntranceView';
+import { ServerMessage, userMessage } from '../lib/errors';
 
 const API = Platform.select({ web: '/api/v1/identity', default: `${process.env.EXPO_PUBLIC_API_BASE_URL ?? `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8081/v1/identity`}` })!;
 type Role = 'ADMINISTRADOR' | 'DOCENTE' | 'ESTUDIANTE';
@@ -67,12 +68,12 @@ export default function AccountsScreen() {
       setCsrf(current.csrfToken);
       const response = await fetch(`${API}/accounts?${query}`, { credentials: 'include' });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.message ?? 'No se pudieron cargar las cuentas.');
-      setAccounts(payload.items);
+      if (!response.ok) throw new ServerMessage(payload.message ?? 'No se pudieron cargar las cuentas.');
+      setAccounts(payload.items ?? []);
       setTotalAccounts(payload.total ?? payload.items.length);
       setMessage('');
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'No se pudo conectar con el servicio.');
+      setMessage(userMessage(error, 'No se pudo conectar con el servicio.'));
     } finally { setLoading(false); }
   }
 
@@ -90,10 +91,10 @@ export default function AccountsScreen() {
         method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) }, body: JSON.stringify(body),
       });
       const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.message ?? 'No fue posible guardar el cambio.');
+      if (!response.ok) throw new ServerMessage(payload?.message ?? 'No fue posible guardar el cambio.');
       await load();
       setMessage('Los cambios de la cuenta se guardaron.');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo actualizar la cuenta.'); }
+    } catch (error) { setMessage(userMessage(error, 'No se pudo actualizar la cuenta.')); }
   }
 
   function confirmRoleChange(account: Account) {
@@ -114,11 +115,11 @@ export default function AccountsScreen() {
         body: JSON.stringify({ personId, email, role: newRole, temporaryPassword }),
       });
       const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.message ?? 'No se pudo crear la cuenta.');
+      if (!response.ok) throw new ServerMessage(payload?.message ?? 'No se pudo crear la cuenta.');
       setShowCreate(false); setPersonId(''); setEmail(''); setTemporaryPassword('');
-      setMessage('Cuenta creada. La persona deberá cambiar su contraseña al ingresar.');
       await load();
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo crear la cuenta.'); }
+      setMessage('Cuenta creada. La persona deberá cambiar su contraseña al ingresar.');
+    } catch (error) { setMessage(userMessage(error, 'No se pudo crear la cuenta.')); }
     finally { setSaving(false); }
   }
 
@@ -127,10 +128,10 @@ export default function AccountsScreen() {
     try {
       const response = await fetch(`${API}/branding`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) }, body: JSON.stringify({ institutionName: brandName, logoUrl: logoUrl || null, primaryColor, accentColor }) });
       const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.message ?? 'No se pudo guardar la marca institucional.');
+      if (!response.ok) throw new ServerMessage(payload?.message ?? 'No se pudo guardar la marca institucional.');
       setBrandName(payload.institutionName); setLogoUrl(payload.logoUrl ?? ''); setPrimaryColor(payload.primaryColor); setAccentColor(payload.accentColor);
       setMessage('La marca institucional quedó actualizada.');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo guardar la marca.'); }
+    } catch (error) { setMessage(userMessage(error, 'No se pudo guardar la marca.')); }
     finally { setSaving(false); }
   }
 
@@ -138,9 +139,9 @@ export default function AccountsScreen() {
     try {
       const response = await fetch(`${API}/me/password`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) }, body: JSON.stringify({ currentPassword, newPassword }) });
       const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.message ?? 'No se pudo cambiar la contraseña.');
+      if (!response.ok) throw new ServerMessage(payload?.message ?? 'No se pudo cambiar la contraseña.');
       setMessage(''); await load();
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo cambiar la contraseña.'); }
+    } catch (error) { setMessage(userMessage(error, 'No se pudo cambiar la contraseña.')); }
   }
 
   async function signOut() {

@@ -2,6 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ServerMessage, userMessage } from '../lib/errors';
 
 const API_BASE = Platform.select({ web: '/api/v1/identity', default: process.env.EXPO_PUBLIC_API_BASE_URL ?? `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8080/v1/identity` });
 
@@ -37,13 +38,13 @@ export default function SignInScreen() {
         body: JSON.stringify({ email: email.trim(), password }),
       });
       const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.message ?? 'No fue posible iniciar sesión. Verifica tus datos.');
+      if (!response.ok) throw new ServerMessage(payload?.message ?? 'No fue posible iniciar sesión. Verifica tus datos.');
       const session = await fetch(`${API_BASE}/sessions/me`, { credentials: 'include' });
-      if (!session.ok) throw new Error('La sesión inició, pero no se pudo identificar el perfil.');
+      if (!session.ok) throw new ServerMessage('La sesión inició, pero no se pudo identificar el perfil.');
       const current = await session.json();
       router.replace(current.role === 'ADMINISTRADOR' ? '/accounts' : current.role === 'DOCENTE' ? '/teacher' : '/student');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo conectar con el servidor.');
+      setError(userMessage(cause, 'No se pudo conectar con el servidor.'));
     } finally {
       setBusy(false);
     }

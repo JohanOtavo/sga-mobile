@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { ServerMessage, userMessage } from '../lib/errors';
 
 const API_BASE = Platform.select({ web: '/api/v1/identity', default: process.env.EXPO_PUBLIC_API_BASE_URL ?? `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8080/v1/identity` });
 
@@ -22,10 +23,10 @@ export default function RecoverScreen() {
         body: JSON.stringify({ email: email.trim() }),
       });
       const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.message ?? 'No fue posible procesar la solicitud.');
+      if (!response.ok) throw new ServerMessage(payload?.message ?? 'No fue posible procesar la solicitud.');
       setNotice(payload?.message ?? 'Si el correo corresponde a una cuenta activa, recibirás instrucciones.');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo conectar con el servidor.');
+      setError(userMessage(cause, 'No se pudo conectar con el servidor.'));
     } finally {
       setBusy(false);
     }

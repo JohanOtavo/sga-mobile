@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AdminMobileNav } from '../components/AdminMobileNav';
 import { EntranceView } from '../components/EntranceView';
+import { ServerMessage, userMessage } from '../lib/errors';
 
 const API = Platform.select({ web: '/api/v1', default: process.env.EXPO_PUBLIC_API_BASE_URL?.replace('/identity', '') ?? `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8081/v1` })!;
 const IDENTITY = `${API}/identity`;
@@ -55,9 +56,9 @@ export default function PeopleScreen() {
       setCsrf(current.csrfToken);
       const response = await fetch(`${API}/people?${query}`, { credentials: 'include' });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.message ?? 'No se pudieron cargar las personas.');
-      setPeople(payload.items); setTotalPeople(payload.total ?? payload.items.length); setMessage('');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo conectar con el servicio.'); }
+      if (!response.ok) throw new ServerMessage(payload.message ?? 'No se pudieron cargar las personas.');
+      setPeople(payload.items ?? []); setTotalPeople(payload.total ?? payload.items.length); setMessage('');
+    } catch (error) { setMessage(userMessage(error, 'No se pudo conectar con el servicio.')); }
     finally { setLoading(false); }
   }
   // Refresh people results when the search filters change.
@@ -78,9 +79,10 @@ export default function PeopleScreen() {
         body: JSON.stringify({ documentType, documentNumber, firstNames, lastNames, email, phone: phone || null, category: personCategory }),
       });
       const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.message ?? 'No fue posible guardar la persona.');
-      setShowForm(false); setMessage(editing ? 'Los datos de la persona se actualizaron.' : `Persona creada. Su identificador es ${payload.personId}.`); await load();
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo guardar la persona.'); }
+      if (!response.ok) throw new ServerMessage(payload?.message ?? 'No fue posible guardar la persona.');
+      const aviso = editing ? 'Los datos de la persona se actualizaron.' : `Persona creada. Su identificador es ${payload.personId}.`;
+      setShowForm(false); await load(); setMessage(aviso);
+    } catch (error) { setMessage(userMessage(error, 'No se pudo guardar la persona.')); }
     finally { setSaving(false); }
   }
   async function toggleStatus(person: Person) {
@@ -88,9 +90,10 @@ export default function PeopleScreen() {
     try {
       const response = await fetch(`${API}/people/${person.personId}/status`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) }, body: JSON.stringify({ status: person.status === 'ACTIVO' ? 'INACTIVO' : 'ACTIVO' }) });
       const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.message ?? 'No fue posible cambiar el estado.');
-      setMessage(person.status === 'ACTIVO' ? 'Persona inactivada y acceso sincronizado.' : 'Persona reactivada.'); await load();
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo cambiar el estado.'); }
+      if (!response.ok) throw new ServerMessage(payload?.message ?? 'No fue posible cambiar el estado.');
+      const aviso = person.status === 'ACTIVO' ? 'Persona inactivada y acceso sincronizado.' : 'Persona reactivada.';
+      await load(); setMessage(aviso);
+    } catch (error) { setMessage(userMessage(error, 'No se pudo cambiar el estado.')); }
   }
   async function signOut() { try { const session = await fetch(`${IDENTITY}/sessions/me`, { credentials: 'include' }); const current = await session.json(); await fetch(`${IDENTITY}/sessions/current`, { method: 'DELETE', credentials: 'include', headers: csrfHeaders(current.csrfToken) }); } finally { router.replace('/'); } }
 
@@ -109,7 +112,7 @@ export default function PeopleScreen() {
           <View style={[styles.fields, !desktop && styles.fieldsMobile]}><TextInput style={[styles.input, styles.flex]} accessibilityLabel="Nombres" placeholder="Nombres" value={firstNames} onChangeText={setFirstNames}/><TextInput style={[styles.input, styles.flex]} accessibilityLabel="Apellidos" placeholder="Apellidos" value={lastNames} onChangeText={setLastNames}/></View>
           <View style={[styles.fields, !desktop && styles.fieldsMobile]}><TextInput style={[styles.input, styles.flex]} accessibilityLabel="Correo institucional" placeholder="Correo institucional" keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail}/><TextInput style={[styles.input, styles.flex]} accessibilityLabel="Teléfono (opcional)" placeholder="Teléfono (opcional)" keyboardType="phone-pad" value={phone} onChangeText={setPhone}/></View>
           <View style={styles.chips}>{categories.map(item => <Chip key={item} label={item === 'ESTUDIANTE' ? 'Estudiante' : 'Docente'} active={personCategory === item} onPress={() => setPersonCategory(item)}/>)}</View>
-          <Pressable accessibilityRole="button" style={[styles.primaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void savePerson()}><Text style={styles.primaryButtonText}>{saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Registrar persona'}</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={editing ? 'Guardar cambios de la persona' : 'Registrar la persona'} style={[styles.primaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void savePerson()}><Text style={styles.primaryButtonText}>{saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Registrar persona'}</Text></Pressable>
         </View>}
         <View style={[styles.card, styles.filters, !desktop && styles.filtersMobile]}><View style={styles.search}><Text style={styles.filterLabel}>Buscar por nombre, correo o documento</Text><TextInput style={styles.input} accessibilityLabel="Escribe para buscar…" placeholder="Escribe para buscar…" value={search} onChangeText={value=>{setSearch(value);setPage(0);}}/></View><View><Text style={styles.filterLabel}>Categoría</Text><View style={styles.chips}>{(['TODOS', ...categories] as const).map(item => <Chip key={item} label={item === 'TODOS' ? 'Todos' : item === 'ESTUDIANTE' ? 'Estudiante' : 'Docente'} active={category === item} onPress={() => {setCategory(item);setPage(0);}}/>)}</View></View></View>
         <View style={styles.filtersBottom}><Text style={styles.count}>{loading ? 'Cargando…' : `${totalPeople} personas`}</Text><View style={styles.chips}>{(['TODOS','ACTIVO','INACTIVO'] as const).map(item => <Chip key={item} label={item === 'TODOS' ? 'Todos los estados' : item === 'ACTIVO' ? 'Activos' : 'Inactivos'} active={status === item} onPress={() => {setStatus(item);setPage(0);}}/>)}</View></View>

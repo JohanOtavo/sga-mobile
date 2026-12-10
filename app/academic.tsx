@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AdminMobileNav } from '../components/AdminMobileNav';
 import { EntranceView } from '../components/EntranceView';
+import { ServerMessage, userMessage } from '../lib/errors';
 
 const API = Platform.select({ web: '/api/v1', default: process.env.EXPO_PUBLIC_API_BASE_URL?.replace('/identity', '') ?? `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8081/v1` })!;
 const IDENTITY = `${API}/identity`;
@@ -53,7 +54,7 @@ export default function AcademicScreen() {
   async function request(path: string, init?: RequestInit) {
     const response = await fetch(`${API}${path}`, { credentials: 'include', ...init });
     const payload = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(payload?.message ?? 'No fue posible completar la operación.');
+    if (!response.ok) throw new ServerMessage(payload?.message ?? 'No fue posible completar la operación.');
     return payload;
   }
 
@@ -66,15 +67,15 @@ export default function AcademicScreen() {
       if (current.role !== 'ADMINISTRADOR') { setMessage('Esta sección está disponible para administración.'); setLoading(false); return; }
       setCsrf(current.csrfToken);
       const [periodResult, courseResult] = await Promise.all([request('/academic/periods'), request('/academic/courses')]);
-      setPeriods(periodResult.items); setCourses(courseResult.items);
+      setPeriods(periodResult.items ?? []); setCourses(courseResult.items ?? []);
       const nextCourseId = selectedCourse || courseResult.items.find((item: Course) => item.status === 'DISPONIBLE')?.courseId || courseResult.items[0]?.courseId || '';
       if (nextCourseId) {
         setSelectedCourse(nextCourseId);
         const roster = await request(`/academic/courses/${nextCourseId}/enrollments`);
-        setEnrollments(roster.items);
+        setEnrollments(roster.items ?? []);
       } else setEnrollments([]);
       setMessage('');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo conectar con el servicio académico.'); }
+    } catch (error) { setMessage(userMessage(error, 'No se pudo conectar con el servicio académico.')); }
     finally { setLoading(false); }
   }
 
@@ -87,7 +88,7 @@ export default function AcademicScreen() {
   useEffect(() => { void fetch(`${IDENTITY}/branding`).then(response => response.ok ? response.json() : null).then(value => { if (value?.institutionName) setBrand(value); }).catch(() => {}); }, []);
   useEffect(() => {
     if (!selectedCourse) { setEnrollments([]); return; }
-    void request(`/academic/courses/${selectedCourse}/enrollments`).then(result => setEnrollments(result.items)).catch(error => setMessage(error instanceof Error ? error.message : 'No se pudo cargar la lista de clase.'));
+    void request(`/academic/courses/${selectedCourse}/enrollments`).then(result => setEnrollments(result.items ?? [])).catch(error => setMessage(userMessage(error, 'No se pudo cargar la lista de clase.')));
   }, [selectedCourse]);
 
   function openPeriod(period?: Period) {
@@ -111,15 +112,15 @@ export default function AcademicScreen() {
         const body = JSON.stringify({ periodId, teacherPersonId: teacherPersonId || null, code, name, credits: Number(credits), capacity: Number(capacity) });
         await request(editingCourse ? `/academic/courses/${editingCourse.courseId}` : '/academic/courses', { method: editingCourse ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) }, body });
       }
-      setFormKind(''); setMessage('Cambios guardados correctamente.'); await load();
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo guardar.'); }
+      setFormKind(''); await load(); setMessage('Cambios guardados correctamente.');
+    } catch (error) { setMessage(userMessage(error, 'No se pudo guardar.')); }
     finally { setSaving(false); }
   }
 
   async function changeStatus(path: string, status: string, success: string) {
     setMessage('');
-    try { await request(path, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) }, body: JSON.stringify({ status }) }); setMessage(success); await load(); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo cambiar el estado.'); }
+    try { await request(path, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) }, body: JSON.stringify({ status }) }); await load(); setMessage(success); }
+    catch (error) { setMessage(userMessage(error, 'No se pudo cambiar el estado.')); }
   }
 
   function askStatusChange(title: string, message: string, path: string, status: string, success: string, destructive = false) {
@@ -133,15 +134,16 @@ export default function AcademicScreen() {
     try {
       const result = await request(`/academic/courses/${selectedCourse}/enrollments`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey, ...csrfHeaders(csrf) }, body: JSON.stringify({ studentPersonId }) });
       delete enrollmentKeys.current[requestId];
-      setStudentPersonId(''); setMessage(`Matrícula ${result.enrollmentId} confirmada. El cupo se reservó correctamente.`); await load();
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo matricular al estudiante.'); }
+      const aviso = `Matrícula ${result.enrollmentId} confirmada. El cupo se reservó correctamente.`;
+      setStudentPersonId(''); await load(); setMessage(aviso);
+    } catch (error) { setMessage(userMessage(error, 'No se pudo matricular al estudiante.')); }
     finally { setSaving(false); }
   }
 
   async function cancelEnrollment(item: Enrollment) {
     const idempotencyKey = cancellationKeys.current[item.enrollmentId] ?? (cancellationKeys.current[item.enrollmentId] = newIdempotencyKey());
-    try { await request(`/academic/enrollments/${item.enrollmentId}/cancel`, { method: 'PATCH', headers: { 'Idempotency-Key': idempotencyKey, ...csrfHeaders(csrf) } }); delete cancellationKeys.current[item.enrollmentId]; setMessage('Matrícula cancelada y cupo liberado.'); await load(); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo cancelar la matrícula.'); }
+    try { await request(`/academic/enrollments/${item.enrollmentId}/cancel`, { method: 'PATCH', headers: { 'Idempotency-Key': idempotencyKey, ...csrfHeaders(csrf) } }); delete cancellationKeys.current[item.enrollmentId]; await load(); setMessage('Matrícula cancelada y cupo liberado.'); }
+    catch (error) { setMessage(userMessage(error, 'No se pudo cancelar la matrícula.')); }
   }
 
   function askCancelEnrollment(item: Enrollment) {
@@ -175,8 +177,8 @@ export default function AcademicScreen() {
           </>}
           <Pressable accessibilityRole="button" style={[styles.primaryButton,{backgroundColor:brand.primaryColor}, saving && styles.disabled]} disabled={saving} onPress={() => void save()}><Text style={styles.primaryText}>{saving ? 'Guardando…' : 'Guardar cambios'}</Text></Pressable>
         </View> : null}
-        {loading ? <ActivityIndicator accessibilityLabel="Cargando información" color="#286fc0" style={{ margin: 30 }}/> : section === 'periods' ? <View style={styles.listCard}><View style={styles.tableIntro}><Text style={styles.introText}>{periods.length} períodos registrados</Text></View>{desktop && <View style={styles.tableHead}><Text style={[styles.th, styles.periodCol]}>PERÍODO</Text><Text style={[styles.th, styles.dateCol]}>VIGENCIA</Text><Text style={[styles.th, styles.statusCol]}>ESTADO</Text><Text style={[styles.th, styles.actionCol]}>ACCIONES</Text></View>}{periods.map(item => <View key={item.periodId} style={[styles.row, !desktop && styles.rowMobile]}><View style={styles.periodCol}><Text style={styles.rowTitle}>{item.name}</Text><Text style={styles.meta}>{item.code}</Text></View><Text style={[styles.dateCol, styles.cell]}>{item.startDate} — {item.endDate}</Text><View style={styles.statusCol}><Pill label={item.status}/></View><View style={[styles.actionCol, !desktop && styles.actionsMobile]}><Pressable accessibilityRole="button" onPress={() => openPeriod(item)}><Text style={styles.link}>Editar</Text></Pressable>{item.status !== 'ACTIVO' && item.status !== 'CERRADO' && <Pressable accessibilityRole="button" onPress={() => askStatusChange('Activar período', `El período ${item.code} quedará activo para la operación académica.`, `/academic/periods/${item.periodId}/status`, 'ACTIVO', 'Período activado.')}><Text style={styles.link}>Activar</Text></Pressable>}{item.status === 'ACTIVO' && <Pressable accessibilityRole="button" onPress={() => askStatusChange('Cerrar período', `Se cerrará ${item.code}. Revisa que el registro de notas y matrículas esté completo.`, `/academic/periods/${item.periodId}/status`, 'CERRADO', 'Período cerrado.', true)}><Text style={styles.danger}>Cerrar</Text></Pressable>}</View></View>)}{!periods.length && <Text style={styles.empty}>Aún no hay períodos académicos.</Text>}</View>
-          : section === 'courses' ? <View style={styles.listCard}><View style={styles.tableIntro}><Text style={styles.introText}>{courses.length} cursos · {courses.reduce((sum, item) => sum + item.enrolled, 0)} matrículas activas</Text></View>{desktop && <View style={styles.tableHead}><Text style={[styles.th, styles.courseCol]}>CURSO</Text><Text style={[styles.th, styles.periodSmallCol]}>PERÍODO</Text><Text style={[styles.th, styles.capacityCol]}>OCUPACIÓN</Text><Text style={[styles.th, styles.statusCol]}>ESTADO</Text><Text style={[styles.th, styles.actionCol]}>ACCIONES</Text></View>}{courses.map(item => <View key={item.courseId} style={[styles.row, !desktop && styles.rowMobile]}><View style={styles.courseCol}><Text style={styles.rowTitle}>{item.name}</Text><Text style={styles.meta}>{item.code} · {item.credits} créditos{item.teacherPersonId ? ` · Docente ID ${item.teacherPersonId}` : ' · Sin docente asignado'}</Text></View><Text style={[styles.periodSmallCol, styles.cell]}>{item.periodCode}</Text><View style={styles.capacityCol}><Text style={styles.cell}>{item.enrolled} / {item.capacity}</Text><View style={styles.progress}><View style={[styles.progressFill, { width: `${Math.min(100, item.capacity ? item.enrolled / item.capacity * 100 : 0)}%`, backgroundColor:brand.accentColor }]}/></View></View><View style={styles.statusCol}><Pill label={item.status}/></View><View style={[styles.actionCol, !desktop && styles.actionsMobile]}><Pressable accessibilityRole="button" onPress={() => openCourse(item)}><Text style={styles.link}>Editar</Text></Pressable><Pressable accessibilityRole="button" onPress={() => router.push(`/grading?courseId=${item.courseId}`)}><Text style={styles.link}>Cortes</Text></Pressable>{item.status === 'CREADO' && <Pressable accessibilityRole="button" onPress={() => askStatusChange('Publicar curso', `${item.name} quedará disponible para matrícula.`, `/academic/courses/${item.courseId}/status`, 'DISPONIBLE', 'Curso publicado.')}><Text style={styles.link}>Publicar</Text></Pressable>}{item.status === 'DISPONIBLE' && <Pressable accessibilityRole="button" onPress={() => { setSelectedCourse(item.courseId); setSection('enrollments'); }}><Text style={styles.link}>Matricular</Text></Pressable>}{item.status !== 'INACTIVO' && <Pressable accessibilityRole="button" onPress={() => askStatusChange('Inactivar curso', `Se ocultará ${item.name} de la oferta académica.`, `/academic/courses/${item.courseId}/status`, 'INACTIVO', 'Curso inactivado.', true)}><Text style={styles.danger}>Inactivar</Text></Pressable>}</View></View>)}{!courses.length && <Text style={styles.empty}>Crea períodos y cursos para preparar la oferta académica.</Text>}</View>
+        {loading ? <ActivityIndicator accessibilityLabel="Cargando información" color="#286fc0" style={{ margin: 30 }}/> : section === 'periods' ? <View style={styles.listCard}><View style={styles.tableIntro}><Text style={styles.introText}>{periods.length} períodos registrados</Text></View>{desktop && <View style={styles.tableHead}><Text style={[styles.th, styles.periodCol]}>PERÍODO</Text><Text style={[styles.th, styles.dateCol]}>VIGENCIA</Text><Text style={[styles.th, styles.statusCol]}>ESTADO</Text><Text style={[styles.th, styles.actionCol]}>ACCIONES</Text></View>}{periods.map(item => <View key={item.periodId} style={[styles.row, !desktop && styles.rowMobile]}><View style={styles.periodCol}><Text style={styles.rowTitle}>{item.name}</Text><Text style={styles.meta}>{item.code}</Text></View><Text style={[styles.dateCol, styles.cell]}>{item.startDate} — {item.endDate}</Text><View style={styles.statusCol}><Pill label={item.status}/></View><View style={[styles.actionCol, !desktop && styles.actionsMobile]}><Pressable accessibilityRole="button" accessibilityLabel={`Editar el período ${item.code}`} onPress={() => openPeriod(item)}><Text style={styles.link}>Editar</Text></Pressable>{item.status !== 'ACTIVO' && item.status !== 'CERRADO' && <Pressable accessibilityRole="button" accessibilityLabel={`Activar el período ${item.code}`} onPress={() => askStatusChange('Activar período', `El período ${item.code} quedará activo para la operación académica.`, `/academic/periods/${item.periodId}/status`, 'ACTIVO', 'Período activado.')}><Text style={styles.link}>Activar</Text></Pressable>}{item.status === 'ACTIVO' && <Pressable accessibilityRole="button" accessibilityLabel={`Cerrar el período ${item.code}`} onPress={() => askStatusChange('Cerrar período', `Se cerrará ${item.code}. Revisa que el registro de notas y matrículas esté completo.`, `/academic/periods/${item.periodId}/status`, 'CERRADO', 'Período cerrado.', true)}><Text style={styles.danger}>Cerrar</Text></Pressable>}</View></View>)}{!periods.length && <Text style={styles.empty}>Aún no hay períodos académicos.</Text>}</View>
+          : section === 'courses' ? <View style={styles.listCard}><View style={styles.tableIntro}><Text style={styles.introText}>{courses.length} cursos · {courses.reduce((sum, item) => sum + item.enrolled, 0)} matrículas activas</Text></View>{desktop && <View style={styles.tableHead}><Text style={[styles.th, styles.courseCol]}>CURSO</Text><Text style={[styles.th, styles.periodSmallCol]}>PERÍODO</Text><Text style={[styles.th, styles.capacityCol]}>OCUPACIÓN</Text><Text style={[styles.th, styles.statusCol]}>ESTADO</Text><Text style={[styles.th, styles.actionCol]}>ACCIONES</Text></View>}{courses.map(item => <View key={item.courseId} style={[styles.row, !desktop && styles.rowMobile]}><View style={styles.courseCol}><Text style={styles.rowTitle}>{item.name}</Text><Text style={styles.meta}>{item.code} · {item.credits} créditos{item.teacherPersonId ? ` · Docente ID ${item.teacherPersonId}` : ' · Sin docente asignado'}</Text></View><Text style={[styles.periodSmallCol, styles.cell]}>{item.periodCode}</Text><View style={styles.capacityCol}><Text style={styles.cell}>{item.enrolled} / {item.capacity}</Text><View style={styles.progress}><View style={[styles.progressFill, { width: `${Math.min(100, item.capacity ? item.enrolled / item.capacity * 100 : 0)}%`, backgroundColor:brand.accentColor }]}/></View></View><View style={styles.statusCol}><Pill label={item.status}/></View><View style={[styles.actionCol, !desktop && styles.actionsMobile]}><Pressable accessibilityRole="button" accessibilityLabel={`Editar el curso ${item.code}`} onPress={() => openCourse(item)}><Text style={styles.link}>Editar</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`Cortes de evaluación de ${item.code}`} onPress={() => router.push(`/grading?courseId=${item.courseId}`)}><Text style={styles.link}>Cortes</Text></Pressable>{item.status === 'CREADO' && <Pressable accessibilityRole="button" accessibilityLabel={`Publicar el curso ${item.code}`} onPress={() => askStatusChange('Publicar curso', `${item.name} quedará disponible para matrícula.`, `/academic/courses/${item.courseId}/status`, 'DISPONIBLE', 'Curso publicado.')}><Text style={styles.link}>Publicar</Text></Pressable>}{item.status === 'DISPONIBLE' && <Pressable accessibilityRole="button" accessibilityLabel={`Matricular estudiantes en ${item.code}`} onPress={() => { setSelectedCourse(item.courseId); setSection('enrollments'); }}><Text style={styles.link}>Matricular</Text></Pressable>}{item.status !== 'INACTIVO' && <Pressable accessibilityRole="button" onPress={() => askStatusChange('Inactivar curso', `Se ocultará ${item.name} de la oferta académica.`, `/academic/courses/${item.courseId}/status`, 'INACTIVO', 'Curso inactivado.', true)}><Text style={styles.danger}>Inactivar</Text></Pressable>}</View></View>)}{!courses.length && <Text style={styles.empty}>Crea períodos y cursos para preparar la oferta académica.</Text>}</View>
           : <><View style={[styles.card, styles.enrollCard]}><View style={styles.flex}><Text style={styles.label}>Curso disponible</Text><View style={styles.chips}>{courses.filter(item => item.status === 'DISPONIBLE').map(item => <Chip key={item.courseId} label={`${item.code} · ${item.enrolled}/${item.capacity}`} active={selectedCourse === item.courseId} onPress={() => setSelectedCourse(item.courseId)}/>)}</View></View><Field label="ID de persona estudiante" placeholder="ID del estudiante activo" value={studentPersonId} onChangeText={setStudentPersonId} keyboardType="numeric"/><Pressable accessibilityRole="button" style={[styles.primaryButton,{backgroundColor:brand.primaryColor}, (!selectedCourse || saving) && styles.disabled]} disabled={!selectedCourse || saving} onPress={() => void addEnrollment()}><Text style={styles.primaryText}>{saving ? 'Procesando…' : 'Confirmar matrícula'}</Text></Pressable></View>
             <View style={styles.listCard}><View style={styles.tableIntro}><Text style={styles.introText}>Lista de clase · {courses.find(item => item.courseId === selectedCourse)?.code ?? 'Selecciona un curso'}</Text></View>{desktop && <View style={styles.tableHead}><Text style={[styles.th, styles.studentCol]}>ESTUDIANTE</Text><Text style={[styles.th, styles.dateCol]}>FECHA DE REGISTRO</Text><Text style={[styles.th, styles.statusCol]}>ESTADO</Text><Text style={[styles.th, styles.actionCol]}>ACCIONES</Text></View>}{enrollments.map(item => <View key={item.enrollmentId} style={[styles.row, !desktop && styles.rowMobile]}><View style={styles.studentCol}><Text style={styles.rowTitle}>Persona ID {item.studentPersonId}</Text><Text style={styles.meta}>Matrícula {item.enrollmentId}</Text></View><Text style={[styles.dateCol, styles.cell]}>{new Date(item.enrolledAt).toLocaleString()}</Text><View style={styles.statusCol}><Pill label={item.status}/></View><View style={[styles.actionCol, !desktop && styles.actionsMobile]}>{item.status === 'ACTIVA' && <Pressable accessibilityRole="button" accessibilityLabel={`Cancelar matrícula de persona ${item.studentPersonId}`} onPress={() => askCancelEnrollment(item)}><Text style={styles.danger}>Cancelar</Text></Pressable>}</View></View>)}{!enrollments.length && <Text style={styles.empty}>Selecciona un curso publicado; su lista de clase aparecerá aquí.</Text>}</View></>}
         <Text style={styles.footer}>Las matrículas se confirman con validación de cupo y se conserva el historial al cancelar.</Text>

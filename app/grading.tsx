@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ServerMessage, userMessage } from '../lib/errors';
 
 const API = Platform.select({ web: '/api/v1', default: process.env.EXPO_PUBLIC_API_BASE_URL?.replace('/identity', '') ?? `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8081/v1` })!;
 const csrfHeaders = (token: string) => ({ 'X-CSRF-Token': token, ...(Platform.OS === 'web' ? {} : { 'X-SGA-Native-Client': 'true' }) });
@@ -28,7 +29,7 @@ export default function GradingScreen() {
   async function request(path: string, init?: RequestInit) {
     const response = await fetch(`${API}${path}`, { credentials: 'include', ...init });
     const payload = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(payload?.message ?? 'No fue posible completar la operación.');
+    if (!response.ok) throw new ServerMessage(payload?.message ?? 'No fue posible completar la operación.');
     return payload;
   }
 
@@ -40,13 +41,13 @@ export default function GradingScreen() {
       const data = await request(`/academic/courses/${courseId}/cuts`);
       setCanEdit(data.canEdit);
       setGradeCount(data.gradeCount);
-      setCuts(data.items.length ? data.items.map((cut: Cut) => ({ ...cut, weight: String(cut.weight) })) : [
+      setCuts(data.items?.length ? data.items.map((cut: Cut) => ({ ...cut, weight: String(cut.weight) })) : [
         { weight: '40', description: 'Primer corte' },
         { weight: '30', description: 'Segundo corte' },
         { weight: '30', description: 'Tercer corte' },
       ]);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'No se cargaron los cortes.');
+      setMessage(userMessage(error, 'No se cargaron los cortes.'));
     } finally {
       setLoadingCuts(false);
     }
@@ -66,12 +67,12 @@ export default function GradingScreen() {
         setCsrf(current.csrfToken ?? '');
         const result = await request('/academic/courses');
         if (!mounted) return;
-        setCourses(result.items);
+        setCourses(result.items ?? []);
         const initialCourse = params.courseId && result.items.some((course: Course) => course.courseId === params.courseId)
           ? params.courseId : result.items[0]?.courseId;
         if (initialCourse) await loadCuts(initialCourse);
       } catch (error) {
-        if (mounted) setMessage(error instanceof Error ? error.message : 'Error de conexión.');
+        if (mounted) setMessage(userMessage(error, 'Error de conexión.'));
       } finally {
         if (mounted) setLoading(false);
       }
@@ -96,10 +97,10 @@ export default function GradingScreen() {
         headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) },
         body: JSON.stringify({ items: cuts.map(({ weight, description }) => ({ weight: Number(weight), description })) }),
       });
-      setMessage('Ponderaciones guardadas correctamente.');
       await loadCuts(selected);
+      setMessage('Ponderaciones guardadas correctamente.');
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'No se pudieron guardar los cortes.');
+      setMessage(userMessage(error, 'No se pudieron guardar los cortes.'));
     } finally {
       setSaving(false);
     }

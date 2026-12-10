@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ServerMessage, userMessage } from '../lib/errors';
 
 const API_BASE = Platform.select({ web: '/api/v1/identity', default: process.env.EXPO_PUBLIC_API_BASE_URL ?? `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8080/v1/identity` });
 const MINIMO = 8;
@@ -30,11 +31,11 @@ export default function NewPasswordScreen() {
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => null);
-        throw new Error(payload?.message ?? 'No fue posible cambiar la contraseña.');
+        throw new ServerMessage(payload?.message ?? 'No fue posible cambiar la contraseña.');
       }
       setDone(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo conectar con el servidor.');
+      setError(userMessage(cause, 'No se pudo conectar con el servidor.'));
     } finally {
       setBusy(false);
     }
