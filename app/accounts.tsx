@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { AdminMobileNav } from '../components/AdminMobileNav';
 import { EntranceView } from '../components/EntranceView';
 
 const API = Platform.select({ web: '/api/v1/identity', default: `${process.env.EXPO_PUBLIC_API_BASE_URL ?? `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8081/v1/identity`}` })!;
@@ -153,6 +154,7 @@ export default function AccountsScreen() {
         <View style={styles.brand}><View style={[styles.mark, { backgroundColor: primaryColor }]}><Text style={styles.markText}>{brandName.trim().charAt(0).toUpperCase() || 'S'}</Text></View><Text style={styles.brandTitle}>{brandName || 'SGA'}</Text><Text style={styles.brandSub}>Administración</Text></View>
         <View style={[styles.topActions, !desktop && styles.topActionsMobile]}><Text style={styles.adminPill}>ADMINISTRADORA</Text>{desktop && <Text style={styles.userName}>Laura Restrepo</Text>}<Pressable accessibilityRole="button" accessibilityLabel="Cerrar sesión" onPress={() => void signOut()}><Text style={styles.signOut}>Cerrar sesión</Text></Pressable></View>
       </View>
+      {!desktop && <AdminMobileNav active="accounts" />}
       <View style={[styles.layout, !desktop && styles.layoutMobile]}>
         {desktop && <View style={styles.sidebar}>
           <SideGroup title="PERSONAS" /><SideLink label="Estudiantes" onPress={() => router.push('/people')} /><SideLink label="Docentes" onPress={() => router.push('/people')} /><SideLink label="Cuentas y roles" active />
